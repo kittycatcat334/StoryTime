@@ -1,0 +1,244 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'kittycatcat334@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
+    function isValidStory(data) {
+      return data.keys().hasAll([
+        'title', 'deck', 'body', 'genre', 'authorId', 'authorName',
+        'authorNote', 'contentWarning', 'coverImage', 'wordCount',
+        'readTimeMinutes', 'status', 'featured', 'editorialNote',
+        'reviewedBy', 'publishedAt', 'reviewedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'deck', 'body', 'genre', 'authorId', 'authorName',
+        'authorNote', 'contentWarning', 'coverImage', 'wordCount',
+        'readTimeMinutes', 'status', 'featured', 'editorialNote',
+        'reviewedBy', 'publishedAt', 'reviewedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+      data.deck is string && data.deck.size() <= 280 &&
+      data.body is string && data.body.size() >= 40 && data.body.size() <= 35000 &&
+      data.genre is string && data.genre in ['Literary', 'Speculative', 'Flash Fiction', 'Noir & Mystery', 'Slice of Life', 'Historical'] &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80 &&
+      data.authorNote is string && data.authorNote.size() <= 600 &&
+      data.contentWarning is string && data.contentWarning.size() <= 160 &&
+      data.coverImage is string && data.coverImage.size() <= 240 &&
+      (data.coverImage == '' || data.coverImage.matches('^/src/assets/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$')) &&
+      data.wordCount is int && data.wordCount >= 10 && data.wordCount <= 10000 &&
+      data.readTimeMinutes is int && data.readTimeMinutes >= 1 && data.readTimeMinutes <= 60 &&
+      data.status is string && data.status in ['pending', 'published', 'revisions_requested', 'declined', 'archived'] &&
+      data.featured is bool &&
+      data.editorialNote is string && data.editorialNote.size() <= 1000 &&
+      data.reviewedBy is string && data.reviewedBy.size() <= 128 &&
+      (data.publishedAt == null || data.publishedAt is timestamp) &&
+      (data.reviewedAt == null || data.reviewedAt is timestamp) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'email', 'photoURL', 'penName', 'bio', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'displayName', 'email', 'photoURL', 'penName', 'bio', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && isValidId(data.uid) &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      data.photoURL is string && data.photoURL.size() <= 500 &&
+      data.penName is string && data.penName.size() <= 80 &&
+      data.bio is string && data.bio.size() <= 400 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+      data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+      data.uid is string && isValidId(data.uid) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      data.grantedBy is string && isValidId(data.grantedBy) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidAppMeta(data) {
+      return data.keys().hasAll(['seeded', 'seededBy', 'seededAt']) &&
+      data.keys().hasOnly(['seeded', 'seededBy', 'seededAt']) &&
+      data.seeded is bool &&
+      data.seededBy is string && isValidId(data.seededBy) &&
+      data.seededAt is timestamp;
+    }
+
+    // 4. Connection Probe (Required for startup connectivity check)
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // 5. Stories Collection
+    match /stories/{storyId} {
+      // Public can read published stories; authors and curators can read their non-published stories
+      allow get: if isValidId(storyId) && (
+        existing().status == 'published' ||
+        (isSignedIn() && existing().authorId == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow list: if (
+        existing().status == 'published' ||
+        (isSignedIn() && existing().authorId == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(storyId) &&
+        isValidStory(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Curator can publish immediately or save pending
+          (isAdmin() && (
+            (incoming().status == 'published' && incoming().reviewedBy == request.auth.uid && incoming().publishedAt == request.time && incoming().reviewedAt == request.time) ||
+            (incoming().status == 'pending' && incoming().reviewedBy == '' && incoming().publishedAt == null && incoming().reviewedAt == null)
+          )) ||
+          // Tier 2: Contributor MUST submit as pending and unfeatured
+          (
+            incoming().status == 'pending' &&
+            incoming().featured == false &&
+            incoming().editorialNote == '' &&
+            incoming().reviewedBy == '' &&
+            incoming().publishedAt == null &&
+            incoming().reviewedAt == null
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(storyId) &&
+        isValidStory(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Curator full editorial & verification controls
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'deck', 'body', 'genre', 'authorName', 'authorNote',
+            'contentWarning', 'coverImage', 'wordCount', 'readTimeMinutes',
+            'status', 'featured', 'editorialNote', 'reviewedBy',
+            'publishedAt', 'reviewedAt', 'updatedAt'
+          ])) ||
+          // Tier 2: Author revising a pending or revisions_requested submission
+          (
+            existing().authorId == request.auth.uid &&
+            existing().status in ['pending', 'revisions_requested'] &&
+            incoming().status == 'pending' &&
+            incoming().featured == existing().featured &&
+            incoming().editorialNote == existing().editorialNote &&
+            incoming().reviewedBy == existing().reviewedBy &&
+            incoming().publishedAt == existing().publishedAt &&
+            incoming().reviewedAt == existing().reviewedAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'deck', 'body', 'genre', 'authorName', 'authorNote',
+              'contentWarning', 'wordCount', 'readTimeMinutes', 'status', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(storyId) && (
+        isAdmin() ||
+        (existing().authorId == request.auth.uid && existing().status in ['pending', 'revisions_requested', 'declined'])
+      );
+    }
+
+    // 6. Users Collection (PII isolated strictly to owner and curator)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'penName', 'bio', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // 7. Admins Registry
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().createdAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // 8. App Metadata (Starter Seed Sentinel)
+    match /appMeta/{metaId} {
+      allow get: if isValidId(metaId) && isAdmin();
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        isValidId(metaId) &&
+        isValidAppMeta(incoming()) &&
+        incoming().seededBy == request.auth.uid &&
+        incoming().seededAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

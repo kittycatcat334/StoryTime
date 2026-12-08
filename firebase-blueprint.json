@@ -1,0 +1,250 @@
+{
+  "entities": {
+    "Story": {
+      "title": "Story",
+      "description": "A short story or contributor manuscript submitted to the Commonplace anthology.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Story headline."
+        },
+        "deck": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 280,
+          "description": "Optional one-line editorial deck or summary."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 35000,
+          "description": "Full story manuscript in paragraphs."
+        },
+        "genre": {
+          "type": "string",
+          "enum": ["Literary", "Speculative", "Flash Fiction", "Noir & Mystery", "Slice of Life", "Historical"],
+          "description": "Primary story category."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID of the story author."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Public byline or pen name."
+        },
+        "authorNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600,
+          "description": "Optional closing note from the author."
+        },
+        "contentWarning": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Optional reader advisory."
+        },
+        "coverImage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240,
+          "description": "Local editorial illustration asset path or empty string."
+        },
+        "wordCount": {
+          "type": "integer",
+          "description": "Computed word count (10 to 10000)."
+        },
+        "readTimeMinutes": {
+          "type": "integer",
+          "description": "Estimated reading duration in minutes (1 to 60)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "published", "revisions_requested", "declined", "archived"],
+          "description": "Editorial verification lifecycle status."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether the curator featured this story as lead."
+        },
+        "editorialNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Curator feedback note for contributor revisions or review."
+        },
+        "reviewedBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "UID of curator who reviewed the submission, or empty string."
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when published, or null."
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when reviewed, or null."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "title",
+        "deck",
+        "body",
+        "genre",
+        "authorId",
+        "authorName",
+        "authorNote",
+        "contentWarning",
+        "coverImage",
+        "wordCount",
+        "readTimeMinutes",
+        "status",
+        "featured",
+        "editorialNote",
+        "reviewedBy",
+        "publishedAt",
+        "reviewedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private contributor/reader profile containing PII isolated from public reads.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "penName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "penName", "bio", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Explicit curator/editor registry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "AppMeta": {
+      "title": "AppMeta",
+      "description": "Application metadata sentinel documents such as starter anthology seeding state.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean"
+        },
+        "seededBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seededAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["seeded", "seededBy", "seededAt"]
+    }
+  },
+  "firestore": {
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/Story" },
+      "description": "Publicly readable published stories and private pending/revised contributor submissions."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and pen-name preferences; PII isolated to owner and curator."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Curator access control list."
+    },
+    "/appMeta/{metaId}": {
+      "schema": { "$ref": "#/entities/AppMeta" },
+      "description": "Curator metadata sentinel docs (e.g. starter seed guard)."
+    }
+  }
+}
