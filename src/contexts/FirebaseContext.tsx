@@ -96,19 +96,32 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      if (nextUser) {
-        const curator = await checkCuratorStatus(nextUser);
-        setIsCurator(curator);
-        await syncUserRecord(nextUser);
-      } else {
-        setIsCurator(false);
-        setProfile(null);
-      }
+    const fallbackTimer = window.setTimeout(() => {
       setAuthReady(true);
+    }, 2000);
+
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      window.clearTimeout(fallbackTimer);
+      setUser(nextUser);
+      try {
+        if (nextUser) {
+          const curator = await checkCuratorStatus(nextUser);
+          setIsCurator(curator);
+          await syncUserRecord(nextUser);
+        } else {
+          setIsCurator(false);
+          setProfile(null);
+        }
+      } catch (err) {
+        console.error('Auth sync warning:', err);
+      } finally {
+        setAuthReady(true);
+      }
     });
-    return unsubscribe;
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      unsubscribe();
+    };
   }, [checkCuratorStatus, syncUserRecord]);
 
   const signInWithGoogle = useCallback(async () => {
